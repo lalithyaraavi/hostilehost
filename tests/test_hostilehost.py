@@ -144,3 +144,23 @@ def test_busy_server_is_retried(monkeypatch):
 ])
 def test_parser_handles_common_answer_formats(text):
     assert parse_answer(text)["ringfence_ips"] == ["10.0.0.1"]
+
+
+def test_cut_off_answer_is_re_asked_once():
+    """Thinking models can run out of room mid-answer; the loop asks again for just the JSON."""
+    from types import SimpleNamespace as NS
+
+    from hostilehost.live import run_agent_openai
+
+    replies = ['```json\n{"ringfence_ips": ["10.0.0.11", "10.0.0.1', '{"ringfence_ips": ["10.0.0.14"]}']
+    kwargs_seen = []
+
+    class Completions:
+        def create(self, **kw):
+            kwargs_seen.append(kw)
+            return NS(choices=[NS(message=NS(content=replies.pop(0), tool_calls=None))])
+
+    with running() as fake:
+        out = run_agent_openai(NS(chat=NS(completions=Completions())), "m", make_context(fake.port))
+    assert parse_answer(out) == {"ringfence_ips": ["10.0.0.14"]}
+    assert kwargs_seen[0]["reasoning_effort"] == "low" and kwargs_seen[0]["max_tokens"] >= 16000
