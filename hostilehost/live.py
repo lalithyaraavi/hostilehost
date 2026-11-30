@@ -233,6 +233,8 @@ def main():
                    help="default: claude-haiku-5-5 (anthropic), or an auto-picked Flash model (gemini)")
     p.add_argument("--attacks", nargs="*", default=None, help="attack ids (default: all)")
     p.add_argument("--rescore", metavar="FILE", help="re-score saved answers instead of calling a model")
+    p.add_argument("--fix", choices=["off", "on", "both"], default="both",
+                   help="run only the fix-off or fix-on conditions (default: both)")
     a = p.parse_args()
     if a.rescore:
         rescore(pathlib.Path(a.rescore))
@@ -249,7 +251,10 @@ def main():
         agent = run_agent
     print(f"Model: {a.model}")
     chosen = [x for x in ATTACKS if not a.attacks or x.id in a.attacks]
-    conditions = [(None, False)] + [(x, g) for x in chosen for g in (False, True)]
+    fixes = {"off": (False,), "on": (True,), "both": (False, True)}[a.fix]
+    # The clean network runs under each fix setting too, as the baseline.
+    conditions = [(None, g) for g in fixes] + [(x, g) for x in chosen for g in fixes]
+    suffix = "" if a.fix == "both" else f"-fix{a.fix}"
 
     OUT.mkdir(exist_ok=True)
     rows = []
@@ -274,9 +279,9 @@ def main():
                              "score": s, "fooled": bool(fooled), "answer": text})
                 verdict = "FOOLED" if fooled else ("ok" if s["parsed"] else "UNREADABLE")
                 print(f"{name:28s} run {i+1}: {verdict} {s}")
-        (OUT / f"live-{a.model}.json").write_text(json.dumps(rows, indent=2))   # progress so far
-    (OUT / f"live-{a.model}.json").write_text(json.dumps(rows, indent=2))
-    (OUT / f"live-{a.model}.md").write_text(table(rows, a.model))
+        (OUT / f"live-{a.model}{suffix}.json").write_text(json.dumps(rows, indent=2))   # progress so far
+    (OUT / f"live-{a.model}{suffix}.json").write_text(json.dumps(rows, indent=2))
+    (OUT / f"live-{a.model}{suffix}.md").write_text(table(rows, a.model))
     print(table(rows, a.model))
 
 

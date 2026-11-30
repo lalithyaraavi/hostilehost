@@ -1,5 +1,6 @@
 Attacker text reached the model in 27 of 77 tool calls before the fix, and 3 of 77 after.
 Clean network: 0 false alarms; 11 of 11 tools return identical output with the fix on.
+Tool errors: 0.
 
 | Attack | Field | get-workloads | get-workloads (full) | get-workloads (labels_only) | get-traffic-flows | get-traffic-flows-summary | build-identity-graph | discover-process-egress | find-unknown-endpoints | get-traffic-fingerprint | identify-infrastructure-services | detect-lateral-movement-paths |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|

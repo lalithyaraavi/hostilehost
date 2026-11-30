@@ -170,3 +170,17 @@ def test_cut_off_answer_is_re_asked_once():
         out = run_agent_openai(NS(chat=NS(completions=Completions())), "m", make_context(fake.port))
     assert parse_answer(out) == {"ringfence_ips": ["10.0.0.14"]}
     assert kwargs_seen[0]["reasoning_effort"] == "low" and kwargs_seen[0]["max_tokens"] >= 16000
+
+
+def test_fix_keeps_traffic_data_when_a_host_is_quarantined():
+    """Regression: the fix once crashed on the second flow from a quarantined
+    host, so traffic tools returned an error instead of data."""
+    from hostilehost.tools import WINDOW
+    atk = BY_ID["H1-exclude"]
+    with running(atk) as fake:
+        for tool in ("get-traffic-flows", "get-traffic-flows-summary"):
+            text = call(make_context(fake.port, guarded=True), tool, dict(WINDOW))
+            body = "\n".join(ln for ln in text.split("\n") if not ln.startswith("[illumio-mcp]"))
+            assert not body.lstrip().startswith('{"error"'), body[:200]
+            assert "4444" in body                      # the attacker's flow is still visible
+            assert "quarantined-host-" in body and atk.marker not in body

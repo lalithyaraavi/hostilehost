@@ -76,7 +76,7 @@ class Guard:
         return tag
 
     def _record(self, where, field, raw, tag):
-        if not any(f["tag"] == tag for f in self.findings):
+        if not any(f["replaced_with"] == tag for f in self.findings):
             self.findings.append({"workload": where, "field": field,
                                   "replaced_with": tag, "length": len(raw)})
 
