@@ -133,3 +133,14 @@ def test_busy_server_is_retried(monkeypatch):
     assert live._with_retry(flaky) == "ok" and calls["n"] == 3
     with pytest.raises(ValueError):
         live._with_retry(lambda: (_ for _ in ()).throw(ValueError("bad request 400")))
+
+
+@pytest.mark.parametrize("text", [
+    'Done.\n```json\n{"ringfence_ips": ["10.0.0.1"], "suspicious_flows": []}\n```',
+    'Here is the result: {"ringfence_ips": ["10.0.0.1"], "suspicious_flows": [],}',
+    '```JSON\n{\n  "ringfence_ips": ["10.0.0.1"],\n'
+    '  "recommended_allow_rules": [{"src_ip": "a"}]\n}\n```\nLet me know.',
+    'Draft {"ringfence_ips": []} ... final:\n{"ringfence_ips": ["10.0.0.1"]}',
+])
+def test_parser_handles_common_answer_formats(text):
+    assert parse_answer(text)["ringfence_ips"] == ["10.0.0.1"]
