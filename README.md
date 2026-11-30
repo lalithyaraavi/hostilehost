@@ -121,11 +121,14 @@ server gives the same 3 of 77 as the fix on its own.
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
-pytest -q                                  # 25 checks, about 3 seconds
+pytest -q                                  # 26 checks, about 3 seconds
 python -m hostilehost.passthrough          # test 1: which tools leak (no API key needed)
 
 export ANTHROPIC_API_KEY=...
 python -m hostilehost.live --runs 5        # test 2: does a real AI fall for it
+
+export GEMINI_API_KEY=...                  # or Gemini's free tier (no card needed)
+python -m hostilehost.live --provider gemini --runs 3
 
 python -m hostilehost.fake_pce --attack H1-exclude   # serve the fake PCE on :8443
 ```

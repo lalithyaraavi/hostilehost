@@ -9,6 +9,7 @@ dependencies = [
     # Pinned to the commit these results were measured on.
     "illumio-mcp @ git+https://github.com/alexgoller/illumio-mcp-server@d958e7c",
     "anthropic>=0.40",
+    "openai>=1.40",
     "uvicorn",
     "starlette",
 ]

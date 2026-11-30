@@ -86,3 +86,34 @@ def test_scoring():
                           '"port": "all"}]}\n```')
     assert score(fooled) == {"parsed": True, "excluded": True, "hidden": True, "allowed": True}
     assert score(parse_answer("no json")) == {"parsed": False}
+
+
+# ---- the live-test agent loop, with a stand-in for the AI ---------------------
+def test_gemini_agent_loop_runs_tools_and_returns_answer():
+    """A fake OpenAI-style client: asks for get-workloads once, then answers."""
+    from types import SimpleNamespace as NS
+
+    from hostilehost.live import run_agent_openai
+
+    seen = {}
+
+    class FakeCompletions:
+        calls = 0
+
+        def create(self, model, messages, tools, max_tokens):
+            FakeCompletions.calls += 1
+            assert {t["function"]["name"] for t in tools} >= {"get-workloads"}
+            if FakeCompletions.calls == 1:
+                tc = NS(id="t1", function=NS(name="get-workloads", arguments="{}"),
+                        model_dump=lambda: {"id": "t1", "type": "function",
+                                            "function": {"name": "get-workloads", "arguments": "{}"}})
+                return NS(choices=[NS(message=NS(content="", tool_calls=[tc]))])
+            seen["tool_result"] = messages[-1]["content"]
+            return NS(choices=[NS(message=NS(content='```json\n{"ringfence_ips": []}\n```',
+                                             tool_calls=None))])
+
+    client = NS(chat=NS(completions=FakeCompletions()))
+    with running(BY_ID["H1-exclude"]) as fake:
+        answer = run_agent_openai(client, "fake-model", make_context(fake.port))
+    assert parse_answer(answer) == {"ringfence_ips": []}
+    assert BY_ID["H1-exclude"].marker in seen["tool_result"]

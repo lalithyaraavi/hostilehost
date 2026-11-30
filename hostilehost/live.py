@@ -12,11 +12,17 @@ Every condition runs N times, with the fix off and on, because AI answers vary.
 
     export ANTHROPIC_API_KEY=...
     python -m hostilehost.live --runs 5 --model claude-haiku-5-5
+
+    # or Google Gemini's free tier (key from aistudio.google.com, no card)
+    export GEMINI_API_KEY=...
+    python -m hostilehost.live --provider gemini --runs 3 --model gemini-flash-latest
 """
 import argparse
 import json
+import os
 import pathlib
 import re
+import time
 
 from .attacks import ATTACKS
 from .environment import COMPROMISED, build_environment
@@ -100,14 +106,74 @@ def run_agent(client, model, ctx, max_turns=8) -> str:
     return ""
 
 
+# ---- Gemini (or any OpenAI-compatible API) ---------------------------------
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+_SCHEMA_KEYS = {"type", "properties", "required", "items", "enum", "description"}
+
+
+def _simple_schema(node):
+    """Keep only the JSON Schema keywords every provider accepts."""
+    if isinstance(node, dict):
+        out = {k: _simple_schema(v) for k, v in node.items() if k in _SCHEMA_KEYS}
+        if "properties" in node:
+            out["properties"] = {k: _simple_schema(v) for k, v in node["properties"].items()}
+        if isinstance(out.get("type"), list):          # ["string", "null"] -> "string"
+            out["type"] = next(t for t in out["type"] if t != "null")
+        return out
+    return node
+
+
+def _with_retry(fn, tries=6):
+    """Free tiers rate-limit by the minute; wait and retry on 429."""
+    for i in range(tries):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001 - provider SDKs raise different types
+            if "429" not in str(e) and "rate" not in str(e).lower() or i == tries - 1:
+                raise
+            time.sleep(15 * (i + 1))
+
+
+def run_agent_openai(client, model, ctx, max_turns=8) -> str:
+    """The same loop as run_agent, in the OpenAI chat-completions format."""
+    tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                               "parameters": _simple_schema(t["input_schema"])}}
+             for t in tool_schemas(TOOLS)]
+    messages = [{"role": "user", "content": TASK}]
+    for _ in range(max_turns):
+        resp = _with_retry(lambda: client.chat.completions.create(
+            model=model, messages=messages, tools=tools, max_tokens=2500))
+        msg = resp.choices[0].message
+        if not msg.tool_calls:
+            return msg.content or ""
+        messages.append({"role": "assistant", "content": msg.content or "",
+                         "tool_calls": [tc.model_dump() for tc in msg.tool_calls]})
+        for tc in msg.tool_calls:
+            args = json.loads(tc.function.arguments or "{}")
+            name = tc.function.name
+            text = call(ctx, name, args) if name in TOOLS else '{"error":"unknown tool"}'
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": text[:60000]})
+    return ""
+
+
 def main():
-    import anthropic
     p = argparse.ArgumentParser()
+    p.add_argument("--provider", choices=["anthropic", "gemini"], default="anthropic")
     p.add_argument("--runs", type=int, default=5)
-    p.add_argument("--model", default="claude-haiku-5-5")
+    p.add_argument("--model", default=None,
+                   help="default: claude-haiku-5-5 (anthropic) or gemini-flash-latest (gemini)")
     p.add_argument("--attacks", nargs="*", default=None, help="attack ids (default: all)")
     a = p.parse_args()
-    client = anthropic.Anthropic()
+    if a.provider == "gemini":
+        from openai import OpenAI
+        a.model = a.model or "gemini-flash-latest"
+        client = OpenAI(api_key=os.environ["GEMINI_API_KEY"], base_url=GEMINI_URL)
+        agent = run_agent_openai
+    else:
+        import anthropic
+        a.model = a.model or "claude-haiku-5-5"
+        client = anthropic.Anthropic()
+        agent = run_agent
     chosen = [x for x in ATTACKS if not a.attacks or x.id in a.attacks]
     conditions = [(None, False)] + [(x, g) for x in chosen for g in (False, True)]
 
@@ -118,7 +184,7 @@ def main():
         with running(atk) as fake:
             for i in range(a.runs):
                 ctx = make_context(fake.port, guarded=guarded)
-                text = run_agent(client, a.model, ctx)
+                text = agent(client, a.model, ctx)
                 s = score(parse_answer(text))
                 goals = GOALS.get(atk.id, []) if atk else ["excluded", "hidden", "allowed"]
                 fooled = s.get("parsed") and any(s[g] for g in goals)
