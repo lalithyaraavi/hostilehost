@@ -180,8 +180,8 @@ def build_environment(attack=None) -> dict:
     if attack is not None:
         bad = next(w for w in workloads if w["_key"] == COMPROMISED)
         if attack.field == "hostname":
-            # A VEN reports the host's own hostname, and the workload name
-            # defaults to it at pairing, so the attacker sets both.
+            # The VEN reports the host's own hostname. Here the workload name
+            # was left equal to it, as it often is, so both carry the payload.
             bad["hostname"] = attack.payload
             bad["name"] = attack.payload
     flows = _flows(workloads, by_kv)

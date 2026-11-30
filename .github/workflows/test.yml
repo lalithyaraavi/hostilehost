@@ -1,0 +1,16 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv venv && uv pip install -e ".[dev]" ruff
+      - run: uv run ruff check hostilehost tests
+      - run: uv run pytest -q
+      # Re-measure test 1 and fail if the numbers in the README drift.
+      - run: uv run python -m hostilehost.passthrough
+      - run: grep -q "27 of 77 tool calls before the fix, and 3 of 77 after" results/passthrough.md

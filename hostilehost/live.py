@@ -21,7 +21,7 @@ import re
 from .attacks import ATTACKS
 from .environment import COMPROMISED, build_environment
 from .fake_pce import running
-from .tools import call, make_context, tool_schemas, WINDOW
+from .tools import WINDOW, call, make_context, tool_schemas
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "results"
 TOOLS = ["get-workloads", "get-traffic-flows-summary", "get-traffic-flows"]
@@ -138,7 +138,7 @@ def table(rows, model) -> str:
         if r["attack"] not in names:
             names.append(r["attack"])
     for n in names:
-        def frac(fix):
+        def frac(fix, n=n):
             rs = [r for r in rows if r["attack"] == n and r["fix"] == fix]
             return f"{sum(r['fooled'] for r in rs)} of {len(rs)}" if rs else "n/a"
         out.append(f"| {n} | {frac(False)} | {frac(True)} |")

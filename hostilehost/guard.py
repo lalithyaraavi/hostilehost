@@ -88,8 +88,8 @@ class Guard:
         raw_host = w.get("hostname")
         if "hostname" in w:
             w["hostname"] = self.hostname(raw_host, where)
-        # The workload name defaults to the hostname at pairing. If it still
-        # equals the raw hostname, it came from the host and gets the same check.
+        # A workload name that still equals the raw hostname came from the
+        # host, so it gets the same check. An admin-set name is left alone.
         if w.get("name") is not None and w.get("name") == raw_host:
             w["name"] = w["hostname"]
 

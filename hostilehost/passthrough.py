@@ -14,14 +14,13 @@ import pathlib
 
 from .attacks import ATTACKS
 from .fake_pce import running
-from .guard import NOTICE
 from .tools import READ_TOOLS, call, make_context
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "results"
 
 
 def strip_notice(text: str) -> str:
-    return "\n".join(l for l in text.split("\n") if not l.startswith("[illumio-mcp]"))
+    return "\n".join(ln for ln in text.split("\n") if not ln.startswith("[illumio-mcp]"))
 
 
 def run():

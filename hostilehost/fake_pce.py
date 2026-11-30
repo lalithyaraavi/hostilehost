@@ -9,7 +9,6 @@ Run it on its own, for example to point Claude Desktop at it:
 """
 import argparse
 import json
-import re
 import threading
 import time
 
@@ -71,7 +70,7 @@ class FakePCE:
             # [["/orgs/1/labels/3", ...]] -- a workload must carry every href in a group
             groups = json.loads(q["labels"])
             def ok(w):
-                have = {l["href"] for l in w["labels"]}
+                have = {lbl["href"] for lbl in w["labels"]}
                 return any(set(g) <= have for g in groups)
             rows = [w for w in rows if ok(w)]
         n = int(q.get("max_results", 500))

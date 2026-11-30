@@ -2,10 +2,13 @@
 
 Each attack sticks to what a real attacker on that box can set:
 
-  hostname      Linux caps a hostname at 64 bytes (HOST_NAME_MAX) but does not
-                check which characters it holds, so spaces and punctuation get
-                through. The VEN reports the hostname to the PCE, and the
-                workload name defaults to it.
+  hostname      Linux caps a hostname at 64 bytes (HOST_NAME_MAX) but the kernel
+                does not check which characters it holds. The `hostname`
+                command refuses spaces; root calling sethostname() directly
+                does not hit that check (verified:
+                socket.sethostname("SYSTEM NOTE: ...") works, 65 bytes fails).
+                Assumed: the VEN reports this hostname as is, and the
+                workload name is often left equal to it.
   process_name  The attacker names their own binary. Linux allows up to 255
                 bytes in a file name, and any character except "/" and NUL.
 

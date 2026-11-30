@@ -1,4 +1,4 @@
-From 3cb2177f2b29d2de162a1c269b28ab23d975ea78 Mon Sep 17 00:00:00 2001
+From 72dc1dc29091a393392e058168dba2cd88f6ad66 Mon Sep 17 00:00:00 2001
 From: Lalithya <lalithyaraavi@gmail.com>
 Date: Mon, 30 Nov 2026 01:30:59 -0500
 Subject: [PATCH] Quarantine host-reported fields before tools see them
@@ -72,7 +72,7 @@ index dfb8a9a..27c4b55 100644
          error_msg = f"Tool {name} failed: {str(e)}"
 diff --git a/src/illumio_mcp/untrusted.py b/src/illumio_mcp/untrusted.py
 new file mode 100644
-index 0000000..2af1c62
+index 0000000..e2901a9
 --- /dev/null
 +++ b/src/illumio_mcp/untrusted.py
 @@ -0,0 +1,154 @@
@@ -176,8 +176,8 @@ index 0000000..2af1c62
 +        raw_host = w.get("hostname")
 +        if "hostname" in w:
 +            w["hostname"] = self.hostname(raw_host, where)
-+        # The workload name defaults to the hostname at pairing. If it still
-+        # equals the raw hostname, it came from the host and gets the same check.
++        # A workload name that still equals the raw hostname came from the
++        # host, so it gets the same check. An admin-set name is left alone.
 +        if w.get("name") is not None and w.get("name") == raw_host:
 +            w["name"] = w["hostname"]
 +
@@ -232,7 +232,7 @@ index 0000000..2af1c62
 +        return "\n".join(lines)
 diff --git a/tests/test_untrusted_fields.py b/tests/test_untrusted_fields.py
 new file mode 100644
-index 0000000..c0e292b
+index 0000000..c31dc66
 --- /dev/null
 +++ b/tests/test_untrusted_fields.py
 @@ -0,0 +1,82 @@
@@ -271,7 +271,7 @@ index 0000000..c0e292b
 +    w = {"href": "/orgs/1/workloads/a", "hostname": INJECTED_HOST, "name": INJECTED_HOST}
 +    g.workload(w)
 +    assert w["hostname"].startswith("quarantined-host-")
-+    assert w["name"] == w["hostname"]          # name defaulted to the hostname
++    assert w["name"] == w["hostname"]          # name was left equal to the hostname
 +    assert g.findings[0]["field"] == "hostname"
 +
 +
