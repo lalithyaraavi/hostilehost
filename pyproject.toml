@@ -1,0 +1,27 @@
+[project]
+name = "hostilehost"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+description = "Prompt-injection tests and a fix for the Illumio MCP server, using a fake PCE"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    # Pinned to the commit these results were measured on.
+    "illumio-mcp @ git+https://github.com/alexgoller/illumio-mcp-server@d958e7c",
+    "anthropic>=0.40",
+    "uvicorn",
+    "starlette",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
