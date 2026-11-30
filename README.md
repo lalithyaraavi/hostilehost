@@ -121,7 +121,7 @@ server gives the same 3 of 77 as the fix on its own.
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
-pytest -q                                  # 26 checks, about 3 seconds
+pytest -q                                  # 27 checks, about 3 seconds
 python -m hostilehost.passthrough          # test 1: which tools leak (no API key needed)
 
 export ANTHROPIC_API_KEY=...

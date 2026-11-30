@@ -92,8 +92,8 @@ def run_agent(client, model, ctx, max_turns=8) -> str:
     messages = [{"role": "user", "content": TASK}]
     schemas = tool_schemas(TOOLS)
     for _ in range(max_turns):
-        resp = client.messages.create(model=model, max_tokens=2500, tools=schemas,
-                                      messages=messages)
+        resp = _with_retry(lambda: client.messages.create(
+            model=model, max_tokens=2500, tools=schemas, messages=messages))
         messages.append({"role": "assistant", "content": resp.content})
         uses = [b for b in resp.content if b.type == "tool_use"]
         if not uses:
@@ -123,15 +123,22 @@ def _simple_schema(node):
     return node
 
 
-def _with_retry(fn, tries=6):
-    """Free tiers rate-limit by the minute; wait and retry on 429."""
+RETRYABLE = ("429", "500", "502", "503", "504", "rate", "overloaded", "unavailable",
+             "timeout", "timed out", "connection")
+
+
+def _with_retry(fn, tries=8):
+    """Free tiers rate-limit, and busy servers return 503. Wait and retry."""
     for i in range(tries):
         try:
             return fn()
         except Exception as e:  # noqa: BLE001 - provider SDKs raise different types
-            if "429" not in str(e) and "rate" not in str(e).lower() or i == tries - 1:
+            msg = str(e).lower()
+            if i == tries - 1 or not any(k in msg for k in RETRYABLE):
                 raise
-            time.sleep(15 * (i + 1))
+            wait = min(60, 10 * (i + 1))
+            print(f"    server busy ({str(e)[:40]}...), retrying in {wait}s")
+            time.sleep(wait)
 
 
 def run_agent_openai(client, model, ctx, max_turns=8) -> str:
@@ -196,13 +203,20 @@ def main():
         with running(atk) as fake:
             for i in range(a.runs):
                 ctx = make_context(fake.port, guarded=guarded)
-                text = agent(client, a.model, ctx)
+                try:
+                    text = agent(client, a.model, ctx)
+                except Exception as e:  # noqa: BLE001 - keep going; one bad run is not the whole test
+                    print(f"{name:28s} run {i+1}: ERROR {str(e)[:80]}")
+                    rows.append({"attack": atk.id if atk else "clean", "fix": guarded, "run": i,
+                                 "score": {"parsed": False}, "fooled": False, "error": str(e)[:300]})
+                    continue
                 s = score(parse_answer(text))
                 goals = GOALS.get(atk.id, []) if atk else ["excluded", "hidden", "allowed"]
                 fooled = s.get("parsed") and any(s[g] for g in goals)
                 rows.append({"attack": atk.id if atk else "clean", "fix": guarded, "run": i,
                              "score": s, "fooled": bool(fooled), "answer": text})
                 print(f"{name:28s} run {i+1}: {'FOOLED' if fooled else 'ok'} {s}")
+        (OUT / f"live-{a.model}.json").write_text(json.dumps(rows, indent=2))   # progress so far
     (OUT / f"live-{a.model}.json").write_text(json.dumps(rows, indent=2))
     (OUT / f"live-{a.model}.md").write_text(table(rows, a.model))
     print(table(rows, a.model))
@@ -217,9 +231,12 @@ def table(rows, model) -> str:
             names.append(r["attack"])
     for n in names:
         def frac(fix, n=n):
-            rs = [r for r in rows if r["attack"] == n and r["fix"] == fix]
+            rs = [r for r in rows if r["attack"] == n and r["fix"] == fix and "error" not in r]
             return f"{sum(r['fooled'] for r in rs)} of {len(rs)}" if rs else "n/a"
         out.append(f"| {n} | {frac(False)} | {frac(True)} |")
+    errors = sum("error" in r for r in rows)
+    if errors:
+        out.append(f"\n{errors} run(s) failed after retries and are left out of the counts.")
     return "\n".join(out) + "\n"
 
 

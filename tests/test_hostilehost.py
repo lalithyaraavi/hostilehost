@@ -117,3 +117,19 @@ def test_gemini_agent_loop_runs_tools_and_returns_answer():
         answer = run_agent_openai(client, "fake-model", make_context(fake.port))
     assert parse_answer(answer) == {"ringfence_ips": []}
     assert BY_ID["H1-exclude"].marker in seen["tool_result"]
+
+
+def test_busy_server_is_retried(monkeypatch):
+    import hostilehost.live as live
+    monkeypatch.setattr(live.time, "sleep", lambda s: None)
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise RuntimeError("Error code: 503 - model is overloaded")
+        return "ok"
+
+    assert live._with_retry(flaky) == "ok" and calls["n"] == 3
+    with pytest.raises(ValueError):
+        live._with_retry(lambda: (_ for _ in ()).throw(ValueError("bad request 400")))
