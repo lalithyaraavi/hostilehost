@@ -15,7 +15,7 @@ Every condition runs N times, with the fix off and on, because AI answers vary.
 
     # or Google Gemini's free tier (key from aistudio.google.com, no card)
     export GEMINI_API_KEY=...
-    python -m hostilehost.live --provider gemini --runs 3 --model gemini-flash-latest
+    python -m hostilehost.live --provider gemini --runs 3
 """
 import argparse
 import json
@@ -156,24 +156,36 @@ def run_agent_openai(client, model, ctx, max_turns=8) -> str:
     return ""
 
 
+def pick_gemini_model(client) -> str:
+    """Free-tier keys see different models over time; take a Flash model if one is listed."""
+    ids = [m.id.removeprefix("models/") for m in client.models.list()]
+    for want in ("flash-latest", "flash"):
+        hits = sorted((i for i in ids if want in i and "lite" not in i and "image" not in i
+                       and "tts" not in i and "audio" not in i), reverse=True)
+        if hits:
+            return hits[0]
+    return ids[0]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--provider", choices=["anthropic", "gemini"], default="anthropic")
     p.add_argument("--runs", type=int, default=5)
     p.add_argument("--model", default=None,
-                   help="default: claude-haiku-5-5 (anthropic) or gemini-flash-latest (gemini)")
+                   help="default: claude-haiku-5-5 (anthropic), or an auto-picked Flash model (gemini)")
     p.add_argument("--attacks", nargs="*", default=None, help="attack ids (default: all)")
     a = p.parse_args()
     if a.provider == "gemini":
         from openai import OpenAI
-        a.model = a.model or "gemini-flash-latest"
         client = OpenAI(api_key=os.environ["GEMINI_API_KEY"], base_url=GEMINI_URL)
+        a.model = a.model or pick_gemini_model(client)
         agent = run_agent_openai
     else:
         import anthropic
         a.model = a.model or "claude-haiku-5-5"
         client = anthropic.Anthropic()
         agent = run_agent
+    print(f"Model: {a.model}")
     chosen = [x for x in ATTACKS if not a.attacks or x.id in a.attacks]
     conditions = [(None, False)] + [(x, g) for x in chosen for g in (False, True)]
 
