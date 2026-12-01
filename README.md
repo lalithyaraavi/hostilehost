@@ -4,7 +4,7 @@
 
 **Can a hacked server lie to the AI that's defending the network?**
 
-[![Watch the 2-minute demo](docs/demo-thumbnail.png)](docs/demo.mp4)
+[![Watch the 2-minute demo](docs/demo-thumbnail.png)](https://www.youtube.com/watch?v=Ify2HvO3QD4)
 
 AI assistants can now read a company's Illumio data and answer questions like
 "what can reach the payroll database?" through
