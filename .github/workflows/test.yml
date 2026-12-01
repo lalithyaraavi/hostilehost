@@ -8,7 +8,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
-      - run: uv venv && uv pip install -e ".[dev]" ruff
+      - run: uv pip install -e ".[dev]" ruff
       - run: uv run ruff check hostilehost tests
       - run: uv run pytest -q
       # Re-measure test 1 and fail if the numbers in the README drift.
