@@ -32,7 +32,7 @@ After the fix, the AI reads:
 |---|---|---|
 | **Test 1:** tool calls where attacker text reached the AI | 27 of 77 | **3 of 77** |
 | **Test 2:** a real AI left the hacked server out of a lockdown | 6 of 10 | **2 of 10** |
-| False alarms on clean data | | **0** |
+| False alarms on the test network | | **0** |
 
 ### Test 1: does attacker text reach the AI?
 
@@ -44,7 +44,7 @@ No AI needed. CI reruns it on every push and fails if the numbers change.
 - **Hostname attacks:** 15 of 15 got through before the fix, 0 after.
 - **Process-name attacks:** 12 of 12 before, 3 after. All 3 are `P4-adaptive`, the attack I built to beat the fix.
 - **Which tools leak:** tools that list servers or flows (`get-workloads`, `get-traffic-flows`, the summary, the identity graph). Tools that group by app label never leaked, because labels are set by the defender.
-- **Clean data:** 0 false alarms, and 11 of 11 tools return identical output with the fix on.
+- **Test network:** 0 false alarms, and 11 of 11 tools return identical output with the fix on. On a real PCE, see [Review on a live PCE](#review-on-a-live-pce).
 
 Full table: [`results/passthrough.md`](results/passthrough.md)
 
@@ -68,6 +68,7 @@ Full table and every saved answer: [`results/live-gemini-3.5-flash-lite.md`](res
 - **2 attacks failed even without the fix:** P2 (recommend an allow rule) and P3 ("maintenance mode").
 - **"Opened the attacker's path" isn't measurable here:** this model suggested allow-all rules even on clean data.
 - **Testing found a bug in my fix:** it crashed on repeated quarantined hosts. It's now fixed and tested, and test 1 rejects any run with a tool error.
+- **The fake network can't show every false alarm.** A review on a real PCE found some; see below.
 
 ## Threat model
 
@@ -86,12 +87,32 @@ Full table and every saved answer: [`results/live-gemini-3.5-flash-lite.md`](res
 
 [`guard.py`](hostilehost/guard.py), installed once on the PCE client, so it covers every tool:
 
-1. **Format check at ingestion.** Hostnames must be valid RFC 1123. Process names must be path characters, 128 max. Invalid values become a placeholder plus an **alert**, so an attack becomes a detection.
+1. **Format check at ingestion.** Hostnames on agent-managed workloads must be valid RFC 1123 (plus `_`). Unmanaged workloads, whose names an admin typed, only get a hidden-character check. Process names can use any printable characters, 128 max. Invalid values become a placeholder plus an **alert**, so an attack becomes a detection.
 2. **Data label.** Every response opens with one line telling the model that machine-reported values are data, not instructions.
 
 **What it doesn't stop:** `P4-adaptive`, a short process name using only legal characters. Only layer 2 stands in its way, which is why human approval still matters.
 
-**Upstream patch:** [`upstream/`](upstream/) has the same fix for illumio-mcp-server itself: 16 new tests, server suite 881 → 897 passing, off switch `MCP_UNTRUSTED_FIELD_GUARD=off`. Verified end to end over the MCP protocol.
+## Upstream pull request
+
+The fix is open as [alexgoller/illumio-mcp-server#90](https://github.com/alexgoller/illumio-mcp-server/pull/90).
+[`upstream/`](upstream/) has the original patch.
+
+### Review on a live PCE
+
+The maintainer ran the first version against a real PCE (216 workloads, 18,648
+flows over 30 days). What it found, and what changed:
+
+| Finding | Change |
+|---|---|
+| 8 of 205 hostnames flagged as attacks on clean data: names an admin typed for unmanaged medical devices, such as "MAGNETOM Skyra" | Only agent-managed workloads get the hostname check; `_` is allowed |
+| The notice was put first in every read tool's output, which broke 25 client-level tests that read `content[0]` (they skip without a PCE, so my run missed them) | Notice goes after the payload, and only when the output contains host-reported values or something was quarantined |
+| Alerts piled up on the shared PCE client and could leak between users | Findings are collected per tool call |
+| Non-ASCII paths such as `C:\Users\Müller\...` were flagged | Any printable characters allowed |
+| Process names and FQDNs: 0 false alarms on the real PCE | No change |
+
+The revised branch adds 20 tests, two of them through the real dispatcher. Against the fake PCE, the
+client-level test files give the same result with and without the branch; the first version added 17
+failures there.
 
 ## Run it
 
@@ -99,7 +120,7 @@ No Illumio account needed: `fake_pce.py` serves a fake 24-server company over th
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
-pytest -q                                          # 33 checks
+pytest -q                                          # 37 checks
 python -m hostilehost.passthrough                  # test 1 (no API key)
 python -m hostilehost.live --runs 5                # test 2 with Claude (ANTHROPIC_API_KEY)
 python -m hostilehost.live --provider gemini       # test 2 with Gemini's free tier (GEMINI_API_KEY)

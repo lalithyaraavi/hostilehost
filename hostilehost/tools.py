@@ -6,6 +6,12 @@ the fake PCE, so the code under test is the code people actually run.
 """
 import asyncio
 import logging
+import os
+
+# Measure the server's handlers without any built-in guard of its own (a
+# version that includes the upstream patch would otherwise guard the "before"
+# runs too). The fix under test is applied explicitly with guarded=True.
+os.environ["MCP_UNTRUSTED_FIELD_GUARD"] = "off"
 
 from illumio_mcp.context import ToolContext
 from illumio_mcp.pce import PCECredentials, build_pce_for

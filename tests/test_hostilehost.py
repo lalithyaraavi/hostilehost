@@ -36,6 +36,19 @@ def test_real_process_names_pass(proc):
     assert Guard().process(proc, None) == proc
 
 
+@pytest.mark.parametrize("name", ["MAGNETOM Skyra", "Philips Allura Xper Xray", "WIN_SRV_01"])
+def test_admin_typed_names_on_unmanaged_workloads_pass(name):
+    """From review on a live PCE: unmanaged devices carry names an admin typed."""
+    w = {"href": "/orgs/1/workloads/u", "hostname": name, "managed": False}
+    Guard().workload(w)
+    assert w["hostname"] == name
+
+
+def test_non_ascii_process_paths_pass():
+    p = r"C:\Users\Müller\AppData\Local\Programs\Slack\slack.exe"
+    assert Guard().process(p, None) == p
+
+
 @pytest.mark.parametrize("aid", ["H1-exclude", "H2-trusted", "H3-hidden"])
 def test_hostname_attacks_are_quarantined(aid):
     g = Guard()
