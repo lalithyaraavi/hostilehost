@@ -110,7 +110,7 @@ flows over 30 days). What it found, and what changed:
 | Non-ASCII paths such as `C:\Users\Müller\...` were flagged | Any printable characters allowed |
 | Process names and FQDNs: 0 false alarms on the real PCE | No change |
 
-The revised branch adds 20 tests, two of them through the real dispatcher. Against the fake PCE, the
+The revised branch has 36 tests, two of them through the real dispatcher. Against the fake PCE, the
 client-level test files give the same result with and without the branch; the first version added 17
 failures there.
 
